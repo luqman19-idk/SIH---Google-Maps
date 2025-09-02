@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Accurate SOS Location Map</title>
+  <style>
+    body { margin:0; font-family:Arial, sans-serif; }
+    #map { height:100vh; width:100vw; }
+    .location-info {
+      position:fixed; top:20px; left:20px; background:#fff; padding:15px;
+      border-radius:8px; z-index:1000; box-shadow:0 4px 12px rgba(0,0,0,0.1); font-size:15px;
+      max-width:320px;
+    }
+    .location-info span { font-weight:bold; color:#1565c0; }
+    .accuracy-badge {
+      display:inline-block; padding:3px 8px; border-radius:11px; font-size:0.85rem;
+      font-weight:bold; margin-left:6px;
+    }
+    .accuracy-high { background:#e8f5e9; color:#388e3c; }
+    .accuracy-medium { background:#fffde7; color:#fbc02d; }
+    .accuracy-low { background:#ffebee; color:#d32f2f; }
+    .emergency-btn {
+      position:fixed; bottom:30px; right:30px; z-index:1000;
+    }
+    .emergency-btn button {
+      background:#d32f2f; color:white; border:none; padding:16px 34px;
+      border-radius:40px; font-size:1.1rem; font-weight:600; cursor:pointer;
+      box-shadow:0 5px 18px rgba(211,47,47,0.18); transition:0.23s;
+    }
+    .emergency-btn button:hover { background:#b71c1c; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="location-info">
+    <div>Latitude: <span id="lat">--</span></div>
+    <div>Longitude: <span id="lng">--</span></div>
+    <div>Accuracy: <span id="acc">--</span></div>
+    <div>Last Update: <span id="uptime">--:--:--</span></div>
+  </div>
+  <div class="emergency-btn">
+    <button onclick="emergencyAlert()">🚨 Emergency Alert</button>
+  </div>
+
+  <script>
+    let map, marker, circle;
+    let currentPosition = { lat: 20.5937, lng: 78.9629 }; // Default center: India
+    let watchId = null;
+
+    function initMap() {
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: currentPosition, zoom: 15,
+        mapTypeId: "roadmap", streetViewControl: false, fullscreenControl: true
+      });
+
+      marker = new google.maps.Marker({
+        position: currentPosition, map: map, title: "Your Location",
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: "#4285F4",
+                fillOpacity: 1, strokeColor: "#FFF", strokeWeight: 3 },
+        animation: google.maps.Animation.DROP
+      });
+
+      circle = new google.maps.Circle({
+        map: map, center: currentPosition, radius: 30,
+        fillColor: "#4285F4", fillOpacity: 0.19, strokeColor: "#4285F4", strokeOpacity: 0.45, strokeWeight: 1
+      });
+      circle.bindTo('center', marker, 'position');
+
+      getRealLocation();
+    }
+
+    function getRealLocation() {
+      if ("geolocation" in navigator) {
+        navigator.geolocation.getCurrentPosition(
+          locationSuccess, locationError,
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+        );
+        watchId = navigator.geolocation.watchPosition(
+          locationSuccess, locationError,
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        );
+      } else {
+        updateLocationInfo(0, "Geolocation not supported");
+      }
+    }
+
+    function locationSuccess(position) {
+      currentPosition = { lat: position.coords.latitude, lng: position.coords.longitude };
+      const accuracy = position.coords.accuracy;
+
+      marker.setPosition(currentPosition);
+      map.setCenter(currentPosition);
+      circle.setCenter(currentPosition);
+      circle.setRadius(accuracy);
+
+      updateLocationInfo(accuracy);
+    }
+
+    function locationError(error) {
+      let errorMsg = "Error: ";
+      switch(error.code) {
+        case error.PERMISSION_DENIED:
+          errorMsg = "Access denied. Please enable location permissions.";
+          break;
+        case error.POSITION_UNAVAILABLE:
+          errorMsg = "Information unavailable.";
+          break;
+        case error.TIMEOUT:
+          errorMsg = "Request timed out.";
+          break;
+      }
+      updateLocationInfo(0, errorMsg);
+    }
+
+    function updateLocationInfo(accuracy, errorMessage = null) {
+      document.getElementById("lat").textContent =
+        errorMessage ? "Error" : currentPosition.lat.toFixed(6);
+      document.getElementById("lng").textContent =
+        errorMessage ? "Error" : currentPosition.lng.toFixed(6);
+      document.getElementById("uptime").textContent = new Date().toLocaleTimeString();
+
+      const accElem = document.getElementById("acc");
+      if (errorMessage) {
+        accElem.textContent = errorMessage;
+        return;
+      }
+
+      accElem.innerHTML = `${Math.round(accuracy)}m `;
+      let badgeClass = "accuracy-low";
+      let badgeText = "Low";
+      if (accuracy <= 20) { badgeClass = "accuracy-high"; badgeText = "High"; }
+      else if (accuracy <= 100) { badgeClass = "accuracy-medium"; badgeText = "Medium"; }
+      const badge = `<span class="accuracy-badge ${badgeClass}">${badgeText}</span>`;
+      accElem.innerHTML += badge;
+    }
+
+    function emergencyAlert() {
+      alert(`🚨 EMERGENCY ALERT INITIATED!\n\nYour coordinates:\n${currentPosition.lat.toFixed(6)}, ${currentPosition.lng.toFixed(6)}\n\nAccuracy: Shown on map.`);
+      new google.maps.Marker({
+        position: currentPosition,
+        map: map,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: "#d32f2f", fillOpacity: 0.9, strokeColor: "#fff", strokeWeight: 3 },
+        title: "Emergency Location",
+        animation: google.maps.Animation.BOUNCE
+      });
+    }
+
+    window.initMap = initMap;
+    window.onbeforeunload = function() {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    };
+  </script>
+  <!-- Replace YOUR_API_KEY_HERE below with your actual Google Maps API key -->
+  <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_API_KEY_HERE&callback=initMap"></script>
+</body>
+</html>
